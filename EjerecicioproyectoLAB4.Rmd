@@ -1,0 +1,147 @@
+---
+title: 'Análisis Exploratorio: MTCARS'
+author: "Andrea Lombarte"
+date: "2026-01-09"
+output: 
+  html_document:
+    toc: TRUE
+    toc_depth: 2
+    number_sections: TRUE
+    toc_float: TRUE
+    theme: flatly
+---
+
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+library(dplyr)
+library(lubridate)
+library(tidyr)
+library(kableExtra)
+library(DT)
+library(ggplot2)
+library(tibble)
+```
+
+# Introducción 
+Este reporte realiza un análisis exploratorio del dataset mtcars, el cual contiene mediciones de rendimiento y diseño para 32 modelos de automóviles. El objetivo es aplicar técnicas de limpieza, visualización tabular y análisis gráfico para entender qué factores influyen en el consumo de combustible (MPG).
+
+# Carga y Preparación de Datos
+En esta sección cargamos los datos nativos de R y realizamos una limpieza técnica para mejorar la legibilidad, transformando variables numéricas en categorías descriptivas.
+
+```{r, echo = FALSE}
+# 1. Carga de datos
+data("mtcars")
+
+# 2. Transformación a tibble y rescate de nombres de modelos
+df <- mtcars %>% 
+  rownames_to_column(var = "MODELO") %>% 
+  as_tibble()
+
+# 3. Limpieza y creación de variables (Imitación de lógica de stock)
+# Convertimos cilindros y transmisión a etiquetas claras
+df <- df %>% 
+  mutate(
+    CILINDROS = as.factor(cyl),
+    TRANSMISION = ifelse(am == 0, "Automático", "Manual"),
+    PESO_LBS = wt * 1000 # Convertimos a libras reales para mejor lectura
+  )
+
+# 4. Cálculo de una variable nueva: Relación Peso/Potencia
+df <- df %>% 
+  mutate(RATIO_PESO_HP = round(PESO_LBS / hp, 2))
+```
+
+# Tablas Estáticas (Kable)
+A continuación, visualizamos el resumen de los modelos más eficientes utilizando kableExtra.
+
+```{r, echo = FALSE}
+# Filtramos los 6 mejores en MPG
+df %>% 
+  select(MODELO, mpg, CILINDROS, hp, TRANSMISION) %>% 
+  arrange(desc(mpg)) %>% 
+  head(6) %>% 
+  kbl(caption = "Top 6: Vehículos con mejor rendimiento (Millas/Galón)",
+      col.names = c("Modelo", "MPG", "Cilindros", "Caballos (HP)", "Transmisión")) %>% 
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"), full_width = F) %>%
+  kable_material(c("striped", "hover"))
+```
+
+# Análisis por Configuración de Motor
+Agrupamos los datos por cilindrada para observar cómo varía el promedio de potencia y consumo.
+
+```{r, echo = FALSE}
+df %>% 
+  group_by(CILINDROS) %>% 
+  summarise(
+    MODELOS = n(),
+    PROMEDIO_MPG = mean(mpg),
+    MAX_HP = max(hp)
+  ) %>% 
+  kbl(caption = "Resumen de rendimiento por número de cilindros") %>% 
+  kable_classic(full_width = F, html_font = "Cambria") %>%
+  kable_styling(bootstrap_options = "bordered")
+```
+
+# Tablas Interactivas (DT)
+Para una exploración profunda de la flota completa, utilizamos la librería DT. Esto permite buscar modelos específicos como "Merc" o "Mazda".
+
+```{r, echo = FALSE}
+df %>% 
+  select(MODELO, mpg, CILINDROS, hp, PESO_LBS, TRANSMISION) %>%
+  DT::datatable(
+    rownames = FALSE,
+    class = 'cell-border stripe',
+    filter = 'top',
+    options = list(pageLength = 5, autoWidth = TRUE),
+    caption = "Base de Datos Interactiva de Automóviles"
+  )
+```
+
+
+# Análisis Gráfico 
+Visualizamos la relación entre el peso y la eficiencia de combustible. Se espera una relación inversa: a mayor peso, menor eficiencia.
+
+```{r, echo = FALSE}
+# Usamos ggplot2 para un gráfico profesional
+ggplot(df, aes(x = PESO_LBS, y = mpg, color = CILINDROS)) +
+  geom_point(aes(size = hp), alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE, color = "darkgray", linetype = "dashed") +
+  labs(
+    title = "Impacto del Peso en el Consumo de Combustible",
+    subtitle = "Tamaño del punto representa la Potencia (HP)",
+    x = "Peso del Vehículo (Libras)",
+    y = "Millas por Galón (MPG)",
+    color = "Cilindros"
+  ) +
+  theme_minimal() +
+  scale_color_manual(values = c("#2ECC71", "#3498DB", "#E43313"))
+```
+
+# Conclusiones
+
+```{r, echo = FALSE}
+# Preparamos los datos para las conclusiones automáticas
+mejor_coche <- df %>% filter(mpg == max(mpg)) %>% pull(MODELO)
+max_mpg <- max(df$mpg)
+
+peor_coche <- df %>% filter(mpg == min(mpg)) %>% pull(MODELO)
+min_mpg <- min(df$mpg)
+
+correlacion <- cor(df$wt, df$mpg)
+```
+
+Tras analizar los datos actuales del dataset, se presentan los siguientes hallazgos automáticos:
+
+**Líder en eficiencia:**  
+El vehículo con mejor rendimiento de combustible es **`r mejor_coche`**, alcanzando una cifra de **`r max_mpg`** millas por galón.
+
+**Consumo máximo:**  
+En el extremo opuesto, el modelo **`r peor_coche`** presenta la menor eficiencia, con solo **`r min_mpg`** MPG.
+
+**Relación peso–consumo:**  
+La correlación entre el peso y el consumo es de **`r round(correlacion, 2)`**.  
+Esto indica que existe una **`r if (correlacion < -0.7) "fuerte relación inversa" else "relación moderada"`**, confirmando que el peso es un factor crítico en el gasto de combustible.
+
+**Estado de la muestra:**  
+El análisis se ha realizado sobre un total de **`r nrow(df)`** modelos de automóviles.
